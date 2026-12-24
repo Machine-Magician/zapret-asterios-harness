@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [switch]$DryRun,
@@ -131,12 +131,8 @@ function Start-WinwsPreset([string]$PresetFile, [string]$PidName) {
     if (-not (Test-Path -LiteralPath $presetPath)) { return $false }
     $pidPath = Join-Path $configsDir $PidName
     if (Test-Path -LiteralPath $pidPath) { Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue }
-    $args = @('--daemon', "--pidfile=$pidPath", "@$presetPath")
-    Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $root -WindowStyle Hidden | Out-Null
-    Start-Sleep -Seconds $WaitSeconds
-    $proc = @(Get-Process -Name winws2 -ErrorAction SilentlyContinue)
-    if ($proc.Count -gt 0) { return $true }
-    # Fallback: launch through the bundled Cygwin launcher, as menu.sh does.
+    # Start through the bundled Cygwin launcher (same way menu.sh does).
+    # This detaches winws2 from the console, so services survive closing the cmd window.
     $bash = Join-Path $binDir 'bash.exe'
     if (Test-Path -LiteralPath $bash) {
         $drive = $root.Substring(0, 1).ToLowerInvariant()
@@ -146,6 +142,11 @@ function Start-WinwsPreset([string]$PresetFile, [string]$PidName) {
         Start-Process -FilePath $bash -ArgumentList @('--login', '-c', $cmd) -WorkingDirectory $root -WindowStyle Hidden | Out-Null
         Start-Sleep -Seconds $WaitSeconds
     }
+    if (@(Get-Process -Name winws2 -ErrorAction SilentlyContinue).Count -gt 0) { return $true }
+    # Fallback: direct start.
+    $args = @('--daemon', "--pidfile=$pidPath", "@$presetPath")
+    Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $root -WindowStyle Hidden | Out-Null
+    Start-Sleep -Seconds $WaitSeconds
     return (@(Get-Process -Name winws2 -ErrorAction SilentlyContinue).Count -gt 0)
 }
 
@@ -257,5 +258,10 @@ $msg = ("Auto-selected preset: {0} ({1}); redirect={2}; proxy={3}" -f $selectedN
 Write-Log $msg
 [System.IO.File]::WriteAllText($resultFile, $msg + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 Write-Host $msg
-Write-Host "You can try to start the game now."
+Write-Host ''
+Write-Host '============================================'
+Write-Host '  ЗАПУСКАЙ ИГРУ'
+Write-Host '============================================'
+Write-Host ("Пресет: {0}; редирект через прокси: {1}" -f $selectedName, $redirectUsed)
+Write-Host ''
 exit 0
