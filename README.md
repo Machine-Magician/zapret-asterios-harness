@@ -5,8 +5,9 @@
 ## Быстрый старт
 
 - **`zapret-asterios-harness.cmd`** — обычный запуск: самоподъём прав, автообновление DNS/hosts/ipsets, health-check прокси и игровых серверов, затем меню `menu.sh`.
-- **`zapret-asterios-auto.cmd`** — автовыбор: обновляет списки, проверяет серверы, перебирает пресеты и оставляет активным тот, при котором доступен `https://asterios.tm/` и игровые TCP-порты. При необходимости (если сайт работает, а игровые порты нет) пробует redirect через прокси.
+- **`zapret-asterios-auto.cmd`** — автовыбор: обновляет списки, проверяет серверы, перебирает пресеты и оставляет активным тот, при котором доступен `https://asterios.tm/` и игровые TCP-порты. При необходимости (если сайт работает, а игровые порты нет) пробует redirect через прокси. После успешного выбора запускает Asterios Updater и игру, по умолчанию — **2 окна**.
 - **`zapret-asterios-auto-proxy.cmd`** — то же, но принудительно поднимает redirect игрового трафика (порты 2100–2110) через прокси из `bin/configs/servers`.
+- **`zapret-asterios-game.cmd`** — запускает игру (Asterios Updater + 2 окна) при уже работающем обходе, без повторного обновления списков и автовыбора.
 
 Перед запуском выключите VPN/SSTAP/AnyConnect и другие прокси — они конфликтуют с WinDivert. Для запуска нужны права администратора (UAC).
 
@@ -19,12 +20,14 @@
   Перед изменением делает бэкап в `backups/auto/<timestamp>/`; пишет лог `bin/configs/update.log`.
 - `scripts/Health-Check.ps1` — TCP-проверка прокси и игровых серверов из `bin/configs/servers` на портах 2100/2105/2110/8800; результат в `bin/configs/health.txt` и `health.json` (OK/FAIL и открытые порты).
 - `scripts/Auto-Select.ps1` — перебирает `asterios-4`, `all-2`, `asterios-1..3`, `all-1`, `all-3`, `asteriosgame-1..3`; проверяет `https://asterios.tm/` и игровые TCP-порты; при необходимости поднимает redirect через прокси; сохраняет выбранный пресет в `bin/configs/state`, результат — в `bin/configs/auto-result.txt` и `auto.log`.
-- `presets/asterios-4.txt` — новый пресет: сайт/апдейтер по **hostlist** (`list-asterios.txt`, SNI/домены, покрывает IPv6 и новые Cloudflare-IP) + QUIC по hostlist + игровые/auth-правила.
+- `scripts/Launch-AsteriosGame.ps1` — запускает `Asterios.exe` (updater), ждёт появления `AsteriosGame.exe` и добирает окна до указанного количества (по умолчанию 2).
+- `presets/asterios-4.txt` — новый пресет: **HTTPS/QUIC по hostlist** (`list-asterios.txt`, SNI/домены, IPv6 и новые Cloudflare-IP) + **HTTP/апдейтер по ipset** + игровые/auth-правила. HTTP-часть специально сделана через ipset: апдейтер фрагментирует HTTP-запрос, из-за чего hostlist не видит поле `Host` ([пояснение автора zapret-asterios](https://forum.asterios.tm/topic/607152-zapret-asterios-reshenie-problem-so-vhodom-v-igru/)).
 - `zapret-asterios-*.cmd` — новые лаунчеры; оригинальные `zapret-asterios1..4.cmd` и `menu.sh` сохранены.
 
 ## Ограничения
 
 - `Auto-Select` проверяет доступность сайта и TCP-порты, но не выполняет реальный вход в игру. Если сайт открывается, а игра всё равно не пускает — запустите `zapret-asterios-auto-proxy.cmd` (игровой трафик пойдёт через прокси) или выберите живой сервер/прокси в меню.
+- Если Asterios Updater/AsteriosGame не запускаются из-за **Контролируемого доступа к папкам** (Controlled Folder Access) в Windows Defender, добавьте в разрешённые приложения `C:\Asterios\Asterios.exe`, `C:\Asterios\asterios\AsteriosGame.exe` и `C:\Asterios\asterios\AwesomiumProcess.exe`. На этом ПК это уже сделано.
 - Статические `servers` не удаляются health-check'ом; неотвечающие серверы остаются в списке, смотрите `health.txt`.
 - `hosts` и списки обновляются при каждом запуске новых лаунчеров; при смене DNS-сервера в меню перезапустите DNS-службу.
 

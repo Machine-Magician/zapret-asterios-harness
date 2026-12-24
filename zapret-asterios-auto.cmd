@@ -19,5 +19,8 @@ title zapret-asterios-harness auto
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Update-AsteriosLists.ps1" -Root "%ROOT%."
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Health-Check.ps1" -Root "%ROOT%."
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Auto-Select.ps1" -Root "%ROOT%."
+if errorlevel 1 goto :END
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Launch-AsteriosGame.ps1" -GameRoot "C:\Asterios" -Instances 2
+:END
 echo.
 pause

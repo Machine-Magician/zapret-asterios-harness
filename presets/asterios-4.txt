@@ -11,11 +11,22 @@
 --blob=quic_google:@./fakes/quic_initial_www_google_com.bin
 --blob=ssh:@./fakes/ssh.bin
 
-# HTTPS/HTTP по доменам Asterios (SNI/Host), а не только по IPv4-ipset.
---filter-tcp=80,443
---filter-l7=http,tls
+# HTTP (сайт/апдейтер) — по ipset: апдейтер фрагментирует HTTP-запрос, поэтому
+# hostlist не видит поле Host и правило обхода к нему не применяется.
+--filter-tcp=80
+--filter-l7=http
 --out-range=-d10
---payload=http_req,tls_client_hello
+--payload=http_req
+--ipset=./lists/ipset-asterios.txt
+--lua-desync=fake:blob=tls_google:tls_mod=rnd,sni=www.onetrust.com:tcp_ts=-100000:ip_autottl=-2,3-64:ip6_autottl=-2,3-64
+--lua-desync=multisplit:pos=1,midsld:seqovl=#tls_google:seqovl_pattern=tls_google
+
+# HTTPS — по hostlist (SNI/домены, включая IPv6 и новые Cloudflare-IP).
+--new
+--filter-tcp=443
+--filter-l7=tls
+--out-range=-d10
+--payload=tls_client_hello
 --hostlist=./lists/list-asterios.txt
 --lua-desync=fake:blob=tls_google:tls_mod=rnd,sni=www.onetrust.com:tcp_ts=-100000:ip_autottl=-2,3-64:ip6_autottl=-2,3-64
 --lua-desync=multisplit:pos=1,midsld:seqovl=#tls_google:seqovl_pattern=tls_google
