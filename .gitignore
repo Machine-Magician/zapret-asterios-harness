@@ -1,0 +1,8 @@
+backups/
+bin/configs/*.pid
+bin/configs/health.txt
+bin/configs/health.json
+bin/configs/update.log
+bin/configs/auto.log
+bin/configs/auto-result.txt
+*.tmp
