@@ -16,6 +16,9 @@ exit /b
 
 :MAIN
 title zapret-asterios-harness
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Setup-Asterios.ps1" -Root "%ROOT%."
+if errorlevel 1 goto :END
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Update-AsteriosLists.ps1" -Root "%ROOT%."
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Health-Check.ps1" -Root "%ROOT%."
 "%ROOT%bin\bash.exe" --login -i "%ROOT%bin\menu.sh"
+:END

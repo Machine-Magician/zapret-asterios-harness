@@ -189,6 +189,17 @@ $candidates = @(
 $proxyIp = Get-ProxyIp
 $gameTargets = Get-GameTargets $proxyIp
 
+# Remember the currently selected preset in case all new trials fail.
+$previousFile = $null
+$previousName = $null
+$previousRedirect = $false
+foreach ($line in (Get-Content -LiteralPath $stateFile -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+    if ($line -match '^CURRENT_PRESET_FILE=(.+)$') { $previousFile = $Matches[1].Trim() }
+    elseif ($line -match '^CURRENT_PRESET_NAME=(.+)$') { $previousName = $Matches[1].Trim() }
+    elseif ($line -match '^REDIRECT_RUNNING=(.+)$') { $previousRedirect = ($Matches[1].Trim() -eq '1') }
+}
+if (-not $previousName -and $previousFile) { $previousName = Get-PresetName $previousFile }
+
 if ($DryRun) {
     Write-Host "Dry run. Proxy: $proxyIp"
     Write-Host ("Game targets: " + ($gameTargets -join ', '))
@@ -202,6 +213,24 @@ if ($DryRun) {
 if (-not (Test-Admin)) {
     Write-Host "Run Auto-Select.ps1 as administrator: WinDivert requires elevation."
     exit 1
+}
+
+# If the current preset is working, do not restart it just because the user reran
+# the launcher. This avoids killing a working bypass during a short site outage.
+if (-not $ForceProxy -and $previousFile -and (Test-Path -LiteralPath (Join-Path $presetsDir $previousFile))) {
+    $currentCount = @(Get-Process -Name winws2 -ErrorAction SilentlyContinue).Count
+    if ($currentCount -gt 0 -and (Test-Site) -and (Test-Game $gameTargets)) {
+        Write-Log ("Current preset works, keeping: {0} ({1})" -f $previousName, $previousFile)
+        Save-State $previousName $previousFile $previousRedirect
+        $msg = ("Auto-selected preset: {0} ({1}); redirect={2}; proxy={3}" -f $previousName, $previousFile, $previousRedirect, $proxyIp)
+        [System.IO.File]::WriteAllText($resultFile, $msg + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host $msg
+        Write-Host ''
+        Write-Host '============================================'
+        Write-Host '  ОБХОД УЖЕ РАБОТАЕТ'
+        Write-Host '============================================'
+        exit 0
+    }
 }
 
 Stop-Winws
@@ -246,7 +275,26 @@ foreach ($file in $candidates) {
 
 if (-not $selectedFile) {
     Stop-Winws
-    $msg = 'No working preset found. Services stopped.'
+    $restored = $false
+    if ($previousFile -and (Test-Path -LiteralPath (Join-Path $presetsDir $previousFile))) {
+        if (Start-WinwsPreset $previousFile 'bypass.pid') {
+            $restored = $true
+            if ($previousRedirect) {
+                try {
+                    $redirectPath = Join-Path $configsDir 'redirect'
+                    [System.IO.File]::WriteAllText($redirectPath, ($proxyIp + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+                    Start-WinwsPreset '.custom-redirect.txt' 'redirect.pid' | Out-Null
+                } catch { }
+            }
+            Save-State $previousName $previousFile $previousRedirect
+            Write-Log ("Restored previous preset: {0} ({1})" -f $previousName, $previousFile)
+        }
+    }
+    if ($restored) {
+        $msg = 'No new working preset found. Previous preset restored.'
+    } else {
+        $msg = 'No working preset found. Services stopped.'
+    }
     Write-Log $msg
     [System.IO.File]::WriteAllText($resultFile, $msg + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
     Write-Host $msg

@@ -16,6 +16,11 @@ exit /b
 
 :MAIN
 title zapret-asterios-harness game
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Launch-AsteriosGame.ps1" -GameRoot "C:\Asterios" -Instances 2
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Setup-Asterios.ps1" -Root "%ROOT%."
+if errorlevel 1 goto :END
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Ensure-AsteriosBypass.ps1" -Root "%ROOT%."
+if errorlevel 1 goto :END
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\Launch-AsteriosGame.ps1" -Instances 2
+:END
 echo.
 pause

@@ -4,5 +4,7 @@ bin/configs/health.txt
 bin/configs/health.json
 bin/configs/update.log
 bin/configs/auto.log
+bin/configs/watch.log
 bin/configs/auto-result.txt
+bin/configs/game-root.txt
 *.tmp
