@@ -14,7 +14,6 @@ $root = (Resolve-Path -LiteralPath $Root).Path
 $scriptsDir = Join-Path $root 'scripts'
 $configsDir = Join-Path $root 'bin\configs'
 $watchLog = Join-Path $configsDir 'watch.log'
-$autoLog = Join-Path $configsDir 'auto.log'
 
 function Write-Watch([string]$Message) {
     $line = ('[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message)
@@ -28,29 +27,6 @@ function Test-Admin {
     return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Test-Site {
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $req = [System.Net.HttpWebRequest]::Create('https://asterios.tm/')
-        $req.Timeout = 9000
-        $req.ReadWriteTimeout = 9000
-        $req.UserAgent = 'Mozilla/5.0'
-        $req.AllowAutoRedirect = $true
-        $resp = $req.GetResponse()
-        $code = [int]$resp.StatusCode
-        try { $resp.Close() } catch { }
-        return ($code -ge 200 -and $code -lt 500)
-    } catch [System.Net.WebException] {
-        if ($_.Exception.Response) {
-            try { $_.Exception.Response.Close() } catch { }
-            return $true
-        }
-        return $false
-    } catch {
-        return $false
-    }
-}
-
 function Get-WinwsCount {
     return @(Get-Process -Name winws2 -ErrorAction SilentlyContinue).Count
 }
@@ -62,14 +38,31 @@ function Get-GameCount {
 function Invoke-AutoSelect {
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptsDir 'Auto-Select.ps1'), '-Root', $root)
     if ($ForceProxy) { $args += '-ForceProxy' }
-    & powershell.exe @args
+    $null = & powershell.exe @args
     return $LASTEXITCODE
 }
 
 function Invoke-LaunchGame {
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptsDir 'Launch-AsteriosGame.ps1'), '-Instances', $Instances)
-    & powershell.exe @args
+    $null = & powershell.exe @args
     return $LASTEXITCODE
+}
+
+function Stop-OldHarnessProcesses {
+    try {
+        $others = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.ProcessId -ne $PID -and $_.CommandLine -and
+                ($_.CommandLine -match 'Run-AsteriosAuto\.ps1' -or $_.CommandLine -match 'Auto-Select\.ps1')
+            }
+        foreach ($p in @($others)) {
+            try {
+                Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop
+                Write-Watch ("Остановлен старый процесс наблюдения/автовыбора (PID {0})." -f $p.ProcessId)
+            } catch { }
+        }
+        if (@($others).Count -gt 0) { Start-Sleep -Milliseconds 700 }
+    } catch { }
 }
 
 if (-not (Test-Admin)) {
@@ -77,6 +70,19 @@ if (-not (Test-Admin)) {
     exit 1
 }
 if ($Instances -lt 1) { $Instances = 2 }
+
+# Single instance: if another new-style watcher already holds the mutex, do not
+# start a second one. Old watchers (without the mutex) are stopped below.
+$mutex = New-Object System.Threading.Mutex($false, 'Global\ZapretAsteriosRun')
+$hasMutex = $false
+try { $hasMutex = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $hasMutex = $true }
+if (-not $hasMutex) {
+    Write-Host 'Наблюдатель уже запущен в другом окне. Закройте старое окно и запустите auto снова.'
+    exit 0
+}
+
+Stop-OldHarnessProcesses
+Start-Sleep -Milliseconds 500
 
 $expectedWinws = if ($ForceProxy) { 2 } else { 1 }
 $gameLaunchAttempted = $false
@@ -93,13 +99,6 @@ while ($true) {
     if ($winCount -lt $expectedWinws) {
         Write-Watch ("winws2 не запущен ({0}/{1}) — запускаю автовыбор." -f $winCount, $expectedWinws)
         $needSelect = $true
-    } elseif ((Get-GameCount) -eq 0) {
-        # Site check is only a one-shot signal when no game is running. It is not a
-        # health check for the game: the site may be blocked separately from the game.
-        if (-not (Test-Site)) {
-            Write-Watch 'Сайт Asterios не открывается (одна проверка) — запускаю автовыбор.'
-            $needSelect = $true
-        }
     }
 
     if ($needSelect) {
@@ -136,4 +135,5 @@ while ($true) {
 }
 
 Write-Watch 'Завершено по MaxIterations.'
+try { $mutex.ReleaseMutex() } catch { }
 exit 0

@@ -199,6 +199,9 @@ foreach ($line in (Get-Content -LiteralPath $stateFile -Encoding UTF8 -ErrorActi
     elseif ($line -match '^REDIRECT_RUNNING=(.+)$') { $previousRedirect = ($Matches[1].Trim() -eq '1') }
 }
 if (-not $previousName -and $previousFile) { $previousName = Get-PresetName $previousFile }
+if ($previousFile) {
+    $candidates = @($previousFile) + @($candidates | Where-Object { $_ -ne $previousFile })
+}
 
 if ($DryRun) {
     Write-Host "Dry run. Proxy: $proxyIp"
@@ -214,6 +217,17 @@ if (-not (Test-Admin)) {
     Write-Host "Run Auto-Select.ps1 as administrator: WinDivert requires elevation."
     exit 1
 }
+
+# Do not run two Auto-Select instances at the same time: they stop each other's
+# winws2 and all site tests start failing.
+try {
+    $otherAuto = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -match 'Auto-Select\.ps1' }
+    if (@($otherAuto).Count -gt 0) {
+        Write-Log 'Another Auto-Select is already running; skipping this run.'
+        exit 2
+    }
+} catch { }
 
 # If the current preset is working, do not restart it just because the user reran
 # the launcher. This avoids killing a working bypass during a short site outage.
