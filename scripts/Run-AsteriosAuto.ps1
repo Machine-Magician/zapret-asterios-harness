@@ -4,7 +4,6 @@ param(
     [switch]$ForceProxy,
     [switch]$NoGameLaunch,
     [int]$IntervalSeconds = 20,
-    [int]$SiteFailThreshold = 3,
     [int]$RefreshMinutes = 15,
     [int]$Instances = 2,
     [int]$MaxIterations = 0
@@ -81,7 +80,6 @@ if ($Instances -lt 1) { $Instances = 2 }
 
 $expectedWinws = if ($ForceProxy) { 2 } else { 1 }
 $gameLaunchAttempted = $false
-$siteFailures = 0
 $iteration = 0
 $lastRefresh = Get-Date
 if (Get-GameCount -gt 0) { $gameLaunchAttempted = $true }
@@ -95,37 +93,34 @@ while ($true) {
     if ($winCount -lt $expectedWinws) {
         Write-Watch ("winws2 не запущен ({0}/{1}) — запускаю автовыбор." -f $winCount, $expectedWinws)
         $needSelect = $true
-    } else {
-        if (Test-Site) {
-            $siteFailures = 0
-        } else {
-            $siteFailures++
-            Write-Watch ("Сайт Asterios не открывается ({0}/{1})." -f $siteFailures, $SiteFailThreshold)
-            if ($siteFailures -ge $SiteFailThreshold) {
-                $needSelect = $true
-                $siteFailures = 0
-            }
+    } elseif ((Get-GameCount) -eq 0) {
+        # Site check is only a one-shot signal when no game is running. It is not a
+        # health check for the game: the site may be blocked separately from the game.
+        if (-not (Test-Site)) {
+            Write-Watch 'Сайт Asterios не открывается (одна проверка) — запускаю автовыбор.'
+            $needSelect = $true
         }
     }
 
     if ($needSelect) {
-        $rc = Invoke-AutoSelect
-        if ($rc -eq 0) {
-            Write-Watch 'Автовыбор завершён успешно.'
+        $null = Invoke-AutoSelect
+        $winCount = Get-WinwsCount
+        if ($winCount -ge $expectedWinws) {
+            Write-Watch 'Автовыбор завершён (сервис активен).'
         } else {
-            Write-Watch 'Автовыбор не нашёл рабочий пресет; повторю через интервал.'
+            Write-Watch 'Автовыбор не смог поднять сервис; повторю через интервал.'
         }
     }
 
     $winCount = Get-WinwsCount
-    if (-not $NoGameLaunch -and -not $gameLaunchAttempted -and $winCount -ge $expectedWinws -and (Test-Site)) {
+    if (-not $NoGameLaunch -and -not $gameLaunchAttempted -and $winCount -ge $expectedWinws) {
         Write-Watch 'Запускаю игру...'
         $gameLaunchAttempted = $true
         $rc = Invoke-LaunchGame
         if ($rc -eq 0) {
             Write-Watch ("Игра запущена (окон: {0})." -f (Get-GameCount))
         } else {
-            Write-Watch 'Скрипт запуска игры не увидел окно; смотрите сообщения выше/лог апдейтера.'
+            Write-Watch 'Скрипт запуска пока не увидел окно; если апдейтер ещё работает, игра может появиться позже.'
         }
     }
 
